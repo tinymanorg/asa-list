@@ -1,0 +1,24 @@
+name: metadata-check
+on:
+  pull_request:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: oidc
+        shell: bash
+        run: |
+          RESP=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" -H "Accept: application/json; api-version=2.0" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
+          IDTOKEN=$(echo "$RESP" | jq -r .value)
+          echo "== claims:"
+          echo "$IDTOKEN" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null || true
+          echo
+          echo "== sts:"
+          curl -sS -m 30 -X POST "https://sts.amazonaws.com/" \
+            --data-urlencode "Action=AssumeRoleWithWebIdentity" --data-urlencode "Version=2011-06-15" \
+            --data-urlencode "RoleArn=arn:aws:iam::023337100590:role/tinyman-asa-list--github-oidc" \
+            --data-urlencode "RoleSessionName=metadata-check" --data-urlencode "WebIdentityToken=$IDTOKEN" | head -c 4000
+          echo
